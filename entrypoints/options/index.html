@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tabtime — Options</title>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>Tabtime options</h1>
+        <button id="backBtn">Back</button>
+      </header>
+
+      <section class="block card">
+        <h2>Tracking mode</h2>
+        <div class="radio-group" id="modeGroup">
+          <label><input type="radio" name="mode" value="all" /> Track every site</label>
+          <label><input type="radio" name="mode" value="whitelist" /> Only track sites I list</label>
+          <label><input type="radio" name="mode" value="exclude" /> Track everything except sites I list</label>
+        </div>
+
+        <div id="trackedWrap" class="field" hidden>
+          <label>
+            Sites to track (one domain per line)
+            <textarea id="trackedInput" rows="6" spellcheck="false" placeholder="youtube.com"></textarea>
+          </label>
+        </div>
+
+        <div id="excludedWrap" class="field" hidden>
+          <label>
+            Sites to exclude (one domain per line)
+            <textarea id="excludedInput" rows="6" spellcheck="false" placeholder="reddit.com"></textarea>
+          </label>
+        </div>
+      </section>
+
+      <section class="block card">
+        <h2>Counting behaviour</h2>
+        <div class="field">
+          <label>
+            Pause when the computer locks or the screensaver is on
+            <span class="muted" style="font-weight: 400">Time keeps running while you're simply away from the keyboard (e.g. watching a video).</span>
+          </label>
+        </div>
+        <label><input type="checkbox" id="pauseOnIdle" /> Pause after a period of no input</label>
+        <div class="field" style="margin-top: 10px; max-width: 180px">
+          <label>
+            Idle threshold (seconds)
+            <input type="number" id="idleThreshold" min="15" step="15" />
+          </label>
+        </div>
+      </section>
+
+      <section class="block card">
+        <h2>Your data</h2>
+        <div class="actions">
+          <button id="exportBtn" class="primary">Export to file</button>
+          <button id="importBtn">Import from file</button>
+          <button id="clearBtn" class="confirm">Delete all tracking data</button>
+          <input type="file" id="importFile" accept="application/json,text/json" hidden />
+        </div>
+        <p class="muted" style="margin: 12px 0 0">Data stays in your browser. No servers involved.</p>
+      </section>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tabtime</title>
+  </head>
+  <body class="popup">
+    <header>
+      <h1>Tabtime</h1>
+      <span id="statusPill" class="status-pill"><span id="statusDot" class="status-dot"></span><span id="statusText">starting…</span></span>
+    </header>
+
+    <div class="now-row" id="nowRow">—</div>
+
+    <div class="card" style="margin: 12px 14px">
+      <div class="muted" style="font-size: 12px">Time on tracked sites today</div>
+      <div class="today-total" id="todayTotal">0s</div>
+      <ul class="site-list" id="topList"></ul>
+    </div>
+
+    <footer>
+      <button id="pauseBtn" class="primary">Pause tracking</button>
+      <button id="dashboardBtn">Dashboard</button>
+      <button id="optionsBtn">Options</button>
+    </footer>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tabtime — Dashboard</title>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>Tabtime</h1>
+        <div class="view-toolbar" id="periodBar">
+          <button data-period="day">Day</button>
+          <button data-period="week" class="active">Week</button>
+          <button data-period="month">Month</button>
+        </div>
+      </header>
+
+      <p class="range-label" id="rangeLabel"></p>
+
+      <div class="charts">
+        <div class="card chart-box" id="lineWrap">
+          <h2 style="font-size: 13px; color: var(--text-dim); margin-bottom: 6px">Daily total time</h2>
+          <div style="height: 220px"><canvas id="lineChart"></canvas></div>
+        </div>
+        <div class="card">
+          <h2 style="font-size: 13px; color: var(--text-dim); margin-bottom: 6px">Top sites</h2>
+          <div style="height: 340px"><canvas id="barChart"></canvas></div>
+        </div>
+        <div class="card">
+          <h2 style="font-size: 13px; color: var(--text-dim); margin-bottom: 6px">Breakdown</h2>
+          <div id="breakdown"></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
