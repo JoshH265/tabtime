@@ -37,6 +37,11 @@ export interface SessionState {
   startedAt: number;
   focusedWindowId: number | null;
   activeTabId: number | null;
+  /**
+   * Whether the site was being recorded for the interval that began at
+   * `startedAt`. Optional so sessions saved by older versions still load.
+   */
+  counted?: boolean;
 }
 
 const K = {

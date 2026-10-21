@@ -37,8 +37,14 @@
           <div style="height: 340px"><canvas id="barChart"></canvas></div>
         </div>
         <div class="card">
-          <h2 style="font-size: 13px; color: var(--text-dim); margin-bottom: 6px">Breakdown</h2>
+          <div class="card-head">
+            <h2 style="font-size: 13px; color: var(--text-dim); margin-bottom: 6px">Breakdown</h2>
+            <span class="muted" id="breakdownCount" style="font-size: 12px"></span>
+          </div>
           <div id="breakdown"></div>
+          <div class="actions" id="breakdownActions" hidden>
+            <button type="button" id="toggleAllSitesBtn">Show all sites</button>
+          </div>
         </div>
       </div>
     </div>

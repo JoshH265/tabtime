@@ -169,6 +169,11 @@ body.popup {
   background: var(--danger);
 }
 
+/* Shown for a site that is on screen but deliberately not being counted. */
+.status-dot.muted-dot {
+  background: #5a6072;
+}
+
 @keyframes pulse {
   0% {
     box-shadow: 0 0 0 0 rgba(43, 217, 124, 0.5);
@@ -228,6 +233,11 @@ body.popup {
 
 .popup footer button {
   flex: 1;
+}
+
+.cta-card {
+  margin: 12px 14px;
+  border-color: var(--accent);
 }
 
 /* Page layout (options/dashboard) */
@@ -352,6 +362,13 @@ canvas {
   margin: 4px 0 0;
 }
 
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .empty-state {
   color: var(--text-dim);
   text-align: center;
@@ -383,4 +400,10 @@ canvas {
 
 .toast.show {
   opacity: 1;
+}
+
+.reminder-warning {
+  flex-basis: 100%;
+  color: var(--danger);
+  font-size: 12px;
 }

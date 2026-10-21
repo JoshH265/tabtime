@@ -45,19 +45,22 @@ const engine = new TrackEngine({
     const state = await browser.idle.queryState(idleIntervalSec);
     return state as IdleState;
   },
-  onBadgeChange(site) {
-    void refreshBadge(site);
+  onBadgeChange(site, counted) {
+    void refreshBadge(site, counted);
   },
   now: () => Date.now(),
 } satisfies EngineDeps);
 
-async function refreshBadge(site: string | null): Promise<void> {
+const BADGE_COUNTED = '#4c6fff';
+const BADGE_NOT_COUNTED = '#5a6072';
+
+async function refreshBadge(site: string | null, counted: boolean): Promise<void> {
   if (!site) {
     await browser.action.setBadgeText({ text: '' });
     return;
   }
   const short = normalizeSite(site).split('.')[0] ?? '';
-  await browser.action.setBadgeBackgroundColor({ color: '#4c6fff' });
+  await browser.action.setBadgeBackgroundColor({ color: counted ? BADGE_COUNTED : BADGE_NOT_COUNTED });
   await browser.action.setBadgeText({ text: short.slice(0, 5) });
 }
 
@@ -68,6 +71,7 @@ async function getStatePayload() {
   return {
     settings,
     sessionSite: engine.currentSite,
+    status: engine.trackingStatus,
     paused: engine.isPaused,
     today,
     todayTotal,

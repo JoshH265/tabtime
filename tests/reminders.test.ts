@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildReminderNotification, formatMs, overdueReminders } from '../utils/reminders';
+import {
+  buildReminderNotification,
+  formatMs,
+  isTrackableSite,
+  overdueReminders,
+  reminderWarning,
+} from '../utils/reminders';
 
 const MIN = 60_000;
 
@@ -48,5 +54,50 @@ describe('buildReminderNotification', () => {
     expect(n.message).toContain('youtube.com');
     expect(n.message).toContain('45 min');
     expect(n.message).toContain('30 min');
+  });
+});
+
+describe('isTrackableSite', () => {
+  it('treats every site as trackable in all mode', () => {
+    expect(isTrackableSite('youtube.com', 'all', [], [])).toBe(true);
+  });
+
+  it('only allows listed sites in whitelist mode', () => {
+    expect(isTrackableSite('youtube.com', 'whitelist', ['youtube.com'], [])).toBe(true);
+    expect(isTrackableSite('reddit.com', 'whitelist', ['youtube.com'], [])).toBe(false);
+  });
+
+  it('only blocks listed sites in exclude mode', () => {
+    expect(isTrackableSite('reddit.com', 'exclude', [], ['reddit.com'])).toBe(false);
+    expect(isTrackableSite('youtube.com', 'exclude', [], ['reddit.com'])).toBe(true);
+  });
+
+  it('treats a blank site as not trackable', () => {
+    expect(isTrackableSite('', 'all', [], [])).toBe(false);
+  });
+});
+
+describe('reminderWarning', () => {
+  const rule = { site: 'youtube.com', budgetMs: 30 * MIN };
+
+  it('says nothing for a rule that can fire', () => {
+    expect(reminderWarning(rule, 'all', [], [])).toBeNull();
+    expect(reminderWarning(rule, 'whitelist', ['youtube.com'], [])).toBeNull();
+  });
+
+  it('warns that a whitelist rule can never fire', () => {
+    const warning = reminderWarning(rule, 'whitelist', ['reddit.com'], []);
+    expect(warning).toContain('youtube.com');
+    expect(warning).toContain('never fire');
+  });
+
+  it('warns that an excluded rule can never fire', () => {
+    const warning = reminderWarning(rule, 'exclude', [], ['youtube.com']);
+    expect(warning).toContain('exclude list');
+    expect(warning).toContain('never fire');
+  });
+
+  it('asks for a site when the rule is empty', () => {
+    expect(reminderWarning({ site: '', budgetMs: 30 * MIN }, 'all', [], [])).toContain('Enter a site');
   });
 });

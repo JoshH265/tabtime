@@ -90,6 +90,17 @@ export function sumSiteMaps(days: Record<DayKey, Record<string, number>>): Recor
   return out;
 }
 
+/** Every site in a range, summed across days, biggest first. */
+export function aggregateSites(days: Record<DayKey, Record<string, number>>): Array<[string, number]> {
+  const totals = new Map<string, number>();
+  for (const sites of Object.values(days)) {
+    for (const [site, ms] of Object.entries(sites)) {
+      totals.set(site, (totals.get(site) ?? 0) + ms);
+    }
+  }
+  return [...totals.entries()].sort((a, b) => b[1] - a[1]);
+}
+
 export function fmtDuration(ms: number): string {
   const totalSec = Math.max(0, Math.round(ms / 1000));
   const h = Math.floor(totalSec / 3600);

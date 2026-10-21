@@ -1,9 +1,13 @@
 import '../../assets/base.css';
 import { fmtDuration, fmtClock } from '../../utils/time';
+import { describeStatus } from '../../utils/status';
+import type { TrackingStatus } from '../../utils/engine';
+import type { Settings } from '../../utils/storage';
 
 interface StatePayload {
-  settings: { mode: string };
+  settings: Settings;
   sessionSite: string | null;
+  status: TrackingStatus;
   paused: boolean;
   today: Record<string, number>;
   todayTotal: number;
@@ -19,6 +23,7 @@ const nowRow = $<HTMLDivElement>('nowRow');
 const todayTotal = $<HTMLDivElement>('todayTotal');
 const topList = $<HTMLUListElement>('topList');
 const pauseBtn = $<HTMLButtonElement>('pauseBtn');
+const emptyCta = $<HTMLDivElement>('emptyCta');
 
 let state: StatePayload | null = null;
 
@@ -33,22 +38,15 @@ async function load(): Promise<StatePayload> {
 function render() {
   if (!state) return;
 
-  if (state.paused) {
-    statusDot.className = 'status-dot paused-dot';
-    statusText.textContent = 'Paused';
-    nowRow.textContent = 'Tracking is paused. Your time is not being counted.';
-    pauseBtn.textContent = 'Resume tracking';
-  } else if (state.sessionSite) {
-    statusDot.className = 'status-dot live';
-    statusText.textContent = 'Tracking';
-    nowRow.textContent = `Tracking ${state.sessionSite}`;
-    pauseBtn.textContent = 'Pause tracking';
-  } else {
-    statusDot.className = 'status-dot';
-    statusText.textContent = 'Idle';
-    nowRow.textContent = 'No trackable site focused right now.';
-    pauseBtn.textContent = 'Pause tracking';
-  }
+  const view = describeStatus(state.status);
+  statusDot.className = `status-dot${view.dot ? ` ${view.dot}` : ''}`;
+  statusText.textContent = view.pill;
+  nowRow.textContent = view.now;
+  pauseBtn.textContent = state.paused ? 'Resume tracking' : 'Pause tracking';
+
+  const nothingTracked =
+    state.settings.mode === 'whitelist' && state.settings.trackedDomains.length === 0;
+  emptyCta.hidden = !nothingTracked;
 
   todayTotal.textContent = fmtClock(state.todayTotal);
 
@@ -99,6 +97,19 @@ $<HTMLButtonElement>('dashboardBtn').addEventListener('click', () => {
 
 $<HTMLButtonElement>('optionsBtn').addEventListener('click', () => {
   void browser.runtime.openOptionsPage();
+});
+
+$<HTMLButtonElement>('addSiteBtn').addEventListener('click', () => {
+  void browser.runtime.openOptionsPage();
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    void load().then((next) => {
+      state = next;
+      render();
+    });
+  }
 });
 
 document.addEventListener('DOMContentLoaded', async () => {

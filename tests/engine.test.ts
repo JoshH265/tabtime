@@ -13,6 +13,7 @@ class Fake {
   activeTab: ActiveTabInfo = { id: 1, url: 'https://example.com/', audible: false };
   idle: IdleState = 'active';
   badge: string | null = null;
+  badgeCounted: boolean | null = null;
   activeTabCalls = 0;
 
   deps(): EngineDeps {
@@ -43,8 +44,9 @@ class Fake {
       },
       lastFocusedWindowId: async () => this.focusedWindow,
       idleState: async () => this.idle,
-      onBadgeChange: (site) => {
+      onBadgeChange: (site, counted) => {
         this.badge = site;
+        this.badgeCounted = counted;
       },
       now: () => this.now,
     };
@@ -200,6 +202,156 @@ describe('TrackEngine', () => {
     // Focusing a window and activating a tab fire together for one user action.
     await Promise.all([engine.handleFocusChanged(1), engine.handleActivated(1, 1)]);
     expect(fake.days['2026-01-01']?.['example.com']).toBe(60_000);
+  });
+});
+
+describe('TrackEngine tracking status', () => {
+  it('reports the site it is counting', async () => {
+    const { fake, engine } = make();
+    await engine.init();
+    expect(engine.trackingStatus).toEqual({ state: 'counting', site: 'example.com' });
+    expect(fake.badge).toBe('example.com');
+    expect(fake.badgeCounted).toBe(true);
+  });
+
+  it('reports a site that is on screen but not being counted', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'whitelist', trackedDomains: ['news.site'] };
+    await engine.init();
+    expect(engine.trackingStatus).toEqual({
+      state: 'not-tracked',
+      site: 'example.com',
+      mode: 'whitelist',
+    });
+    // The badge still names the site, but greys out to say it is not counted.
+    expect(fake.badge).toBe('example.com');
+    expect(fake.badgeCounted).toBe(false);
+  });
+
+  it('reports an excluded site as not counted', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'exclude', excludedDomains: ['example.com'] };
+    await engine.init();
+    expect(engine.trackingStatus).toEqual({
+      state: 'not-tracked',
+      site: 'example.com',
+      mode: 'exclude',
+    });
+    expect(fake.badgeCounted).toBe(false);
+  });
+
+  it('does not count time for a site that is not tracked', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'whitelist', trackedDomains: ['news.site'] };
+    await engine.init();
+    fake.now += 60_000;
+    await engine.evaluate();
+    expect(fake.days['2026-01-01']?.['example.com'] ?? 0).toBe(0);
+  });
+
+  it('reports a manual pause', async () => {
+    const { fake, engine } = make();
+    await engine.init();
+    await engine.setPaused(true);
+    expect(engine.trackingStatus).toEqual({ state: 'paused', reason: 'manual' });
+    expect(fake.badge).toBeNull();
+  });
+
+  it('reports a locked screen as the reason for a pause', async () => {
+    const { fake, engine } = make();
+    await engine.init();
+    fake.idle = 'locked';
+    await engine.handleIdleState('locked');
+    expect(engine.trackingStatus).toEqual({ state: 'paused', reason: 'locked' });
+  });
+
+  it('reports no input as the reason for a pause', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'all', pauseOnIdle: true };
+    await engine.init();
+    fake.idle = 'idle';
+    await engine.handleIdleState('idle');
+    expect(engine.trackingStatus).toEqual({ state: 'paused', reason: 'idle' });
+  });
+
+  it('reports when no window is focused', async () => {
+    const { fake, engine } = make();
+    await engine.init();
+    await engine.handleFocusChanged(NO_WINDOW);
+    expect(engine.trackingStatus).toEqual({ state: 'idle', reason: 'no-window' });
+  });
+
+  it('reports when the focused tab is not a site that can be tracked', async () => {
+    const { fake, engine } = make();
+    fake.activeTab = { id: 1, url: 'chrome://settings/', audible: false };
+    await engine.init();
+    expect(engine.trackingStatus).toEqual({ state: 'idle', reason: 'no-site' });
+  });
+
+  it('re-checks the tracked list when the focused tab navigates', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'whitelist', trackedDomains: ['news.site'] };
+    await engine.init();
+    expect(engine.trackingStatus.state).toBe('not-tracked');
+
+    fake.activeTab = { id: 1, url: 'https://news.site/article', audible: false };
+    await engine.handleTabUpdated(1, { url: 'https://news.site/article' });
+    expect(engine.trackingStatus).toEqual({ state: 'counting', site: 'news.site' });
+    expect(fake.badgeCounted).toBe(true);
+
+    fake.activeTab = { id: 1, url: 'https://example.com/', audible: false };
+    await engine.handleTabUpdated(1, { url: 'https://example.com/' });
+    expect(engine.trackingStatus).toEqual({
+      state: 'not-tracked',
+      site: 'example.com',
+      mode: 'whitelist',
+    });
+    expect(fake.badgeCounted).toBe(false);
+  });
+
+  it('starts counting again after the tracked list is extended', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'whitelist', trackedDomains: [] };
+    await engine.init();
+    expect(engine.trackingStatus.state).toBe('not-tracked');
+
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'whitelist', trackedDomains: ['example.com'] };
+    await engine.setSettings(fake.settings);
+    expect(engine.trackingStatus).toEqual({ state: 'counting', site: 'example.com' });
+  });
+
+  it('does not retroactively credit time from before a site was tracked', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'whitelist', trackedDomains: [] };
+    await engine.init();
+
+    // Time passes on the site while it is not being recorded.
+    fake.now += 30_000;
+    await engine.evaluate();
+    expect(fake.days['2026-01-01']?.['example.com'] ?? 0).toBe(0);
+
+    // The site is added to the list, so the next interval is recorded.
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'whitelist', trackedDomains: ['example.com'] };
+    await engine.setSettings(fake.settings);
+    fake.now += 30_000;
+    await engine.evaluate();
+    expect(fake.days['2026-01-01']?.['example.com']).toBe(30_000);
+  });
+
+  it('keeps the interval already recorded when a site stops being tracked', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'whitelist', trackedDomains: ['example.com'] };
+    await engine.init();
+    fake.now += 30_000;
+    await engine.evaluate();
+    expect(fake.days['2026-01-01']?.['example.com']).toBe(30_000);
+
+    // The site is removed, so the next interval is not recorded.
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'whitelist', trackedDomains: [] };
+    await engine.setSettings(fake.settings);
+    fake.now += 30_000;
+    await engine.evaluate();
+    expect(fake.days['2026-01-01']?.['example.com']).toBe(30_000);
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accumulateInterval,
   addDays,
+  aggregateSites,
   dateRange,
   datesBetween,
   dayKey,
@@ -76,6 +77,24 @@ describe('mergeDeltas / sumSiteMaps', () => {
       '2026-09-13': { 'x.com': 4000 },
     };
     expect(sumSiteMaps(days)).toEqual({ 'x.com': 5000, 'y.com': 500 });
+  });
+});
+
+describe('aggregateSites', () => {
+  it('sums each site across days and sorts biggest first', () => {
+    const days = {
+      '2026-09-12': { 'x.com': 1000, 'y.com': 500 },
+      '2026-09-13': { 'x.com': 4000, 'z.com': 200 },
+    };
+    expect(aggregateSites(days)).toEqual([
+      ['x.com', 5000],
+      ['y.com', 500],
+      ['z.com', 200],
+    ]);
+  });
+
+  it('returns nothing for an empty range', () => {
+    expect(aggregateSites({})).toEqual([]);
   });
 });
 

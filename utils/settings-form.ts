@@ -1,7 +1,7 @@
 import { normalizeSite } from './domain';
 import * as store from './storage';
 import type { ReminderRule, Settings } from './storage';
-import { formatMs } from './reminders';
+import { formatMs, reminderWarning } from './reminders';
 import { daysToCsv } from './csv';
 
 export interface SettingsFormOptions {
@@ -139,6 +139,7 @@ export function createSettingsForm(
   const idleThresholdEl = $<HTMLInputElement>(container, 'idleThreshold');
   const notificationsEnabledEl = $<HTMLInputElement>(container, 'notificationsEnabled');
   const reminderListEl = $<HTMLDivElement>(container, 'reminderList');
+  const reminderWarnEls: HTMLSpanElement[] = [];
 
   function parseDomains(text: string): string[] {
     const seen = new Set<string>();
@@ -161,10 +162,12 @@ export function createSettingsForm(
     pauseOnIdleEl.checked = current.pauseOnIdle;
     idleThresholdEl.value = String(current.idleThresholdSec);
     notificationsEnabledEl.checked = current.notificationsEnabled;
+    updateReminderWarnings();
   }
 
   function renderReminders() {
     reminderListEl.innerHTML = '';
+    reminderWarnEls.length = 0;
     current.reminders.forEach((rule, idx) => {
       const row = document.createElement('div');
       row.style.display = 'flex';
@@ -180,6 +183,7 @@ export function createSettingsForm(
       siteInput.style.minWidth = '120px';
       siteInput.addEventListener('change', () => {
         current.reminders[idx]!.site = normalizeSite(siteInput.value);
+        updateReminderWarnings();
       });
 
       const budgetInput = document.createElement('input');
@@ -217,8 +221,29 @@ export function createSettingsForm(
         renderReminders();
       });
 
-      row.append(siteInput, budgetInput, minsLabel, preview, removeBtn);
+      const warning = document.createElement('span');
+      warning.className = 'reminder-warning';
+      warning.hidden = true;
+      reminderWarnEls.push(warning);
+
+      row.append(siteInput, budgetInput, minsLabel, preview, removeBtn, warning);
       reminderListEl.appendChild(row);
+    });
+    updateReminderWarnings();
+  }
+
+  /**
+   * Warns about rules that can never fire — a budget on a site whose time is
+   * not being recorded would sit there silently forever otherwise. Updates
+   * the existing rows in place so in-progress edits are not thrown away.
+   */
+  function updateReminderWarnings() {
+    current.reminders.forEach((rule, idx) => {
+      const el = reminderWarnEls[idx];
+      if (!el) return;
+      const message = reminderWarning(rule, current.mode, current.trackedDomains, current.excludedDomains);
+      el.textContent = message ?? '';
+      el.hidden = !message;
     });
   }
 
@@ -235,12 +260,14 @@ export function createSettingsForm(
     const v = parseDomains(trackedInputEl.value);
     current.trackedDomains = v;
     onChange({ trackedDomains: v }, current);
+    updateReminderWarnings();
   });
 
   excludedInputEl.addEventListener('change', () => {
     const v = parseDomains(excludedInputEl.value);
     current.excludedDomains = v;
     onChange({ excludedDomains: v }, current);
+    updateReminderWarnings();
   });
 
   pauseOnIdleEl.addEventListener('change', () => {
