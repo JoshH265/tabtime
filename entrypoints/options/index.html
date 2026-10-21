@@ -53,9 +53,23 @@
       </section>
 
       <section class="block card">
+        <h2>Reminders</h2>
+        <p class="muted" style="margin: 0 0 12px">Get a notification once a day when a site passes its time budget.</p>
+        <label style="margin-bottom: 12px"><input type="checkbox" id="notificationsEnabled" /> Show reminders</label>
+
+        <div id="reminderList" style="display: flex; flex-direction: column; gap: 10px"></div>
+
+        <div class="actions" style="margin-top: 12px">
+          <button id="addReminderBtn">Add reminder</button>
+          <button id="saveRemindersBtn" class="primary">Save reminders</button>
+        </div>
+      </section>
+
+      <section class="block card">
         <h2>Your data</h2>
         <div class="actions">
           <button id="exportBtn" class="primary">Export to file</button>
+          <button id="exportCsvBtn">Export CSV</button>
           <button id="importBtn">Import from file</button>
           <button id="clearBtn" class="confirm">Delete all tracking data</button>
           <input type="file" id="importFile" accept="application/json,text/json" hidden />

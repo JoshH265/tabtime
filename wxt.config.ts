@@ -4,7 +4,7 @@ export default defineConfig({
   manifest: {
     name: 'Tabtime',
     description: 'Track active time spent per website, by day, week, and month.',
-    permissions: ['storage', 'tabs', 'alarms', 'idle'],
+    permissions: ['storage', 'tabs', 'alarms', 'idle', 'notifications'],
     icons: {
       16: 'icon/16.png',
       32: 'icon/32.png',

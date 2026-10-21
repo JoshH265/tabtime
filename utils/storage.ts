@@ -3,6 +3,11 @@ import { datesBetween, dayKey, parseDayKey } from './time';
 
 export type TrackMode = 'all' | 'whitelist' | 'exclude';
 
+export interface ReminderRule {
+  site: string;
+  budgetMs: number;
+}
+
 export interface Settings {
   version: number;
   mode: TrackMode;
@@ -11,9 +16,10 @@ export interface Settings {
   pauseOnIdle: boolean;
   idleThresholdSec: number;
   notificationsEnabled: boolean;
+  reminders: ReminderRule[];
 }
 
-export const DEFAULT_MODE: TrackMode = 'all';
+export const DEFAULT_MODE: TrackMode = 'whitelist';
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
@@ -22,7 +28,8 @@ export const DEFAULT_SETTINGS: Settings = {
   excludedDomains: [],
   pauseOnIdle: false,
   idleThresholdSec: 60,
-  notificationsEnabled: false,
+  notificationsEnabled: true,
+  reminders: [],
 };
 
 export interface SessionState {
@@ -37,6 +44,7 @@ const K = {
   paused: 'paused',
   session: 'session',
   dayPrefix: 'day:',
+  notified: 'notified',
 };
 
 export function dayStorageKey(d: DayKey): string {
@@ -152,4 +160,27 @@ export async function clearTimedData(): Promise<void> {
   const all = await browser.storage.local.get(null);
   const remove = Object.keys(all).filter(isDayKey);
   if (remove.length > 0) await browser.storage.local.remove(remove);
+}
+
+export interface NotifiedState {
+  [site: string]: DayKey;
+}
+
+export async function getNotified(): Promise<NotifiedState> {
+  return (await read<NotifiedState>(K.notified)) ?? {};
+}
+
+export async function setNotified(state: NotifiedState): Promise<void> {
+  await write(K.notified, state);
+}
+
+export async function readAllDays(): Promise<Record<DayKey, Record<string, number>>> {
+  const all = await browser.storage.local.get(null);
+  const out: Record<DayKey, Record<string, number>> = {};
+  for (const [key, value] of Object.entries(all)) {
+    if (isDayKey(key)) {
+      out[key.slice(K.dayPrefix.length)] = (value as Record<string, number>) ?? {};
+    }
+  }
+  return out;
 }

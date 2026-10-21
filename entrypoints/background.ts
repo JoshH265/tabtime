@@ -1,6 +1,7 @@
 import { defineBackground } from '#imports';
 import { normalizeSite } from '../utils/domain';
 import { TrackEngine, type EngineDeps, type IdleState } from '../utils/engine';
+import { buildReminderNotification, overdueReminders } from '../utils/reminders';
 import * as store from '../utils/storage';
 import type { Settings } from '../utils/storage';
 import { dateRange, dayKey, sumSiteMaps, type Period } from '../utils/time';
@@ -87,6 +88,31 @@ async function getDataPayload(period: Period) {
   };
 }
 
+const NOTIFICATION_PREFIX = 'tabtime-reminder-';
+
+async function checkReminders(): Promise<void> {
+  const settings = await store.getSettings();
+  if (!settings.notificationsEnabled || settings.reminders.length === 0) return;
+
+  const today = dayKey(new Date());
+  const totals = await store.readDay(today);
+  const notified = await store.getNotified();
+  const breaches = overdueReminders(totals, settings.reminders, notified, today);
+  if (breaches.length === 0) return;
+
+  for (const breach of breaches) {
+    const { title, message } = buildReminderNotification(breach);
+    await browser.notifications.create(NOTIFICATION_PREFIX + breach.site, {
+      type: 'basic',
+      iconUrl: 'icon/128.png',
+      title,
+      message,
+    });
+    notified[breach.site] = today;
+  }
+  await store.setNotified(notified);
+}
+
 async function handleMessage(msg: unknown, _sender: chrome.runtime.MessageSender) {
   const m = msg as Record<string, unknown>;
   await engine.ensureReady();
@@ -151,7 +177,11 @@ export default defineBackground(() => {
 
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === HEARTBEAT_ALARM) {
-      void engine.ensureReady().then(() => engine.reloadSettings()).then(() => engine.evaluate());
+      void engine
+        .ensureReady()
+        .then(() => engine.reloadSettings())
+        .then(() => engine.evaluate())
+        .then(() => checkReminders());
       void syncIdleInterval();
     }
   });
