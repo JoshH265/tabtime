@@ -80,14 +80,17 @@ export function createSettingsForm(
     <div class="field">
       <label>
         Pause when the computer locks or the screensaver is on
-        <span class="muted" style="font-weight: 400">Time keeps running while you're simply away from the keyboard (e.g. watching a video).</span>
+        <span class="muted" style="font-weight: 400">A locked screen never counts, no matter what is playing.</span>
       </label>
     </div>
     <label><input type="checkbox" id="pauseOnIdle" /> Pause after a period of no input</label>
+    <div class="field" style="margin-top: 6px; max-width: 420px">
+      <span class="muted" style="font-weight: 400">A tab that is playing audio keeps counting even if you never touch the mouse, so watching a video does not pause the clock. Video with the sound off still pauses.</span>
+    </div>
     <div class="field" style="margin-top: 10px; max-width: 180px">
       <label>
         Idle threshold (seconds)
-        <input type="number" id="idleThreshold" min="15" step="15" />
+        <input type="number" id="idleThreshold" min="15" max="14400" step="15" />
       </label>
     </div>
   `;
@@ -246,7 +249,7 @@ export function createSettingsForm(
   });
 
   idleThresholdEl.addEventListener('change', () => {
-    const v = Math.max(15, Number(idleThresholdEl.value) || 60);
+    const v = Math.min(14400, Math.max(15, Number(idleThresholdEl.value) || 60));
     idleThresholdEl.value = String(v);
     current.idleThresholdSec = v;
     onChange({ idleThresholdSec: v }, current);

@@ -10,7 +10,7 @@ class Fake {
   paused = false;
   now = new Date(2026, 0, 1, 10, 0, 0).getTime();
   focusedWindow = 1;
-  activeTab: ActiveTabInfo = { id: 1, url: 'https://example.com/' };
+  activeTab: ActiveTabInfo = { id: 1, url: 'https://example.com/', audible: false };
   idle: IdleState = 'active';
   badge: string | null = null;
   activeTabCalls = 0;
@@ -42,7 +42,6 @@ class Fake {
         return this.activeTab;
       },
       lastFocusedWindowId: async () => this.focusedWindow,
-      tabUrl: async (tabId) => (tabId === this.activeTab.id ? this.activeTab.url : undefined),
       idleState: async () => this.idle,
       onBadgeChange: (site) => {
         this.badge = site;
@@ -193,5 +192,83 @@ describe('TrackEngine', () => {
     expect(fake.days['2026-01-01']?.['example.com']).toBe(60_000);
     await engine.setPaused(false);
     expect(engine.currentSite).toBe('example.com');
+  });
+  it('does not double count when two transitions overlap', async () => {
+    const { fake, engine } = make();
+    await engine.init();
+    fake.now += 60_000;
+    // Focusing a window and activating a tab fire together for one user action.
+    await Promise.all([engine.handleFocusChanged(1), engine.handleActivated(1, 1)]);
+    expect(fake.days['2026-01-01']?.['example.com']).toBe(60_000);
+  });
+});
+
+describe('TrackEngine idle and media', () => {
+  it('keeps counting when the machine goes idle but the tab is playing audio', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'all', pauseOnIdle: true };
+    fake.activeTab = { id: 1, url: 'https://example.com/', audible: true };
+    await engine.init();
+    fake.now += 60_000;
+    fake.idle = 'idle';
+    await engine.handleIdleState('idle');
+    expect(engine.currentSite).toBe('example.com');
+    fake.now += 60_000;
+    await engine.evaluate();
+    expect(fake.days['2026-01-01']?.['example.com']).toBe(120_000);
+  });
+
+  it('pauses when the machine goes idle and the tab is silent', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'all', pauseOnIdle: true };
+    await engine.init();
+    fake.now += 60_000;
+    fake.idle = 'idle';
+    await engine.handleIdleState('idle');
+    expect(engine.currentSite).toBeNull();
+    expect(fake.days['2026-01-01']?.['example.com']).toBe(60_000);
+  });
+
+  it('keeps counting while idle when pause-on-idle is off', async () => {
+    const { fake, engine } = make();
+    await engine.init();
+    fake.now += 60_000;
+    fake.idle = 'idle';
+    await engine.handleIdleState('idle');
+    expect(engine.currentSite).toBe('example.com');
+  });
+
+  it('pauses when locked even if the tab is playing audio', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'all', pauseOnIdle: true };
+    fake.activeTab = { id: 1, url: 'https://example.com/', audible: true };
+    await engine.init();
+    fake.now += 60_000;
+    fake.idle = 'locked';
+    await engine.handleIdleState('locked');
+    expect(engine.currentSite).toBeNull();
+  });
+
+  it('resumes when the active tab starts playing audio while idle', async () => {
+    const { fake, engine } = make();
+    fake.settings = { ...DEFAULT_SETTINGS, mode: 'all', pauseOnIdle: true };
+    await engine.init();
+    fake.now += 60_000;
+    fake.idle = 'idle';
+    await engine.handleIdleState('idle');
+    expect(engine.currentSite).toBeNull();
+    fake.activeTab = { id: 1, url: 'https://example.com/', audible: true };
+    fake.now += 1_000;
+    await engine.handleTabUpdated(1, { audible: true });
+    expect(engine.currentSite).toBe('example.com');
+  });
+
+  it('does not resume when a window regains focus while the machine is locked', async () => {
+    const { fake, engine } = make();
+    await engine.init();
+    fake.now += 60_000;
+    fake.idle = 'locked';
+    await engine.handleFocusChanged(1);
+    expect(engine.currentSite).toBeNull();
   });
 });

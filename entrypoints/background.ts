@@ -8,11 +8,15 @@ import { dateRange, dayKey, sumSiteMaps, type Period } from '../utils/time';
 
 const HEARTBEAT_ALARM = 'tabtime-heartbeat';
 
+/** Chrome clamps the idle detection interval to 15..14400 seconds. */
+const MIN_IDLE_SEC = 15;
+const MAX_IDLE_SEC = 4 * 60 * 60;
+
 let idleIntervalSec = 60;
 
 async function syncIdleInterval(): Promise<void> {
   const settings = await store.getSettings();
-  idleIntervalSec = Math.max(15, settings.idleThresholdSec);
+  idleIntervalSec = Math.min(MAX_IDLE_SEC, Math.max(MIN_IDLE_SEC, settings.idleThresholdSec));
   try {
     browser.idle.setDetectionInterval(idleIntervalSec);
   } catch {
@@ -29,18 +33,13 @@ const engine = new TrackEngine({
   addTimed: (deltas) => store.addTimedDeltas(deltas),
   clearTimed: () => store.clearTimedData(),
   async activeTab(windowId) {
-    const win = await browser.windows.get(windowId, { populate: true });
-    const active = win?.tabs?.find((t) => t.active);
-    if (!active) return undefined;
-    return { id: active.id!, url: active.url };
+    const [tab] = await browser.tabs.query({ active: true, windowId });
+    if (!tab || typeof tab.id !== 'number') return undefined;
+    return { id: tab.id, url: tab.url, audible: tab.audible === true };
   },
   async lastFocusedWindowId() {
     const win = await browser.windows.getLastFocused({ populate: false });
     return typeof win.id === 'number' ? win.id : null;
-  },
-  async tabUrl(tabId) {
-    const tab = await browser.tabs.get(tabId);
-    return tab.url;
   },
   async idleState() {
     const state = await browser.idle.queryState(idleIntervalSec);
@@ -162,7 +161,7 @@ export default defineBackground(() => {
   });
 
   browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
-    if (typeof changeInfo.url === 'string') {
+    if (typeof changeInfo.url === 'string' || typeof changeInfo.audible === 'boolean') {
       void engine.ensureReady().then(() => engine.handleTabUpdated(tabId, changeInfo));
     }
   });

@@ -7,6 +7,8 @@ export type IdleState = 'active' | 'idle' | 'locked';
 export interface ActiveTabInfo {
   id: number;
   url?: string;
+  /** True when the tab is currently producing sound. */
+  audible?: boolean;
 }
 
 export interface EngineDeps {
@@ -19,7 +21,6 @@ export interface EngineDeps {
   clearTimed(): Promise<void>;
   activeTab(windowId: number): Promise<ActiveTabInfo | undefined>;
   lastFocusedWindowId(): Promise<number | null>;
-  tabUrl(tabId: number): Promise<string | undefined>;
   idleState(): Promise<IdleState>;
   onBadgeChange(site: string | null): void;
   now(): number;
@@ -34,8 +35,21 @@ export class TrackEngine {
   private state: SessionState | null = null;
   private focusedWindowId: number | null = null;
   private ready: Promise<void> | null = null;
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly d: EngineDeps) {}
+
+  /**
+   * Serialises state transitions. Browsers fire `windows.onFocusChanged` and
+   * `tabs.onActivated` for the same user action, and a transition reads
+   * `state.startedAt` before awaiting the storage write — without a queue two
+   * overlapping transitions would both flush the same interval.
+   */
+  private run<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(task, task);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
 
   ensureReady(): Promise<void> {
     if (!this.ready) {
@@ -100,17 +114,19 @@ export class TrackEngine {
   }
 
   async init(): Promise<void> {
-    const [settings, paused, session] = await Promise.all([
-      this.d.loadSettings(),
-      this.d.loadPaused(),
-      this.d.loadSession(),
-    ]);
-    this.settings = settings;
-    this.paused = paused;
-    this.state = session;
-    const winId = await this.d.lastFocusedWindowId();
-    this.focusedWindowId = winId === null || winId === NO_WINDOW ? null : winId;
-    await this.evaluate();
+    await this.run(async () => {
+      const [settings, paused, session] = await Promise.all([
+        this.d.loadSettings(),
+        this.d.loadPaused(),
+        this.d.loadSession(),
+      ]);
+      this.settings = settings;
+      this.paused = paused;
+      this.state = session;
+      const winId = await this.d.lastFocusedWindowId();
+      this.focusedWindowId = winId === null || winId === NO_WINDOW ? null : winId;
+      await this.evaluateInner();
+    });
   }
 
   async reloadSettings(): Promise<void> {
@@ -118,75 +134,92 @@ export class TrackEngine {
   }
 
   async evaluate(): Promise<void> {
+    return this.run(() => this.evaluateInner());
+  }
+
+  private async evaluateInner(): Promise<void> {
     const now = this.d.now();
     if (this.paused || !this.settings) return this.transition(null, { now });
 
-    const idle = await this.d.idleState();
-    const wantPause =
-      idle === LOCKED_IDLE_STATE || (this.settings.pauseOnIdle && idle === 'idle');
-    if (wantPause) return this.transition(null, { now });
-
     const focused = this.focusedWindowId;
-    if (focused === null) return this.transition(null, { now });
+    const tab = focused === null ? undefined : await this.d.activeTab(focused);
 
-    const tab = await this.d.activeTab(focused);
+    const idle = await this.d.idleState();
+    // A locked screen always pauses. An idle machine only pauses when the
+    // focused tab is not playing audio, so watching a video keeps counting.
+    const mediaPlaying = tab?.audible === true;
+    const wantPause =
+      idle === LOCKED_IDLE_STATE ||
+      (this.settings.pauseOnIdle && idle === 'idle' && !mediaPlaying);
+    if (wantPause) return this.transition(null, { now });
+    if (focused === null) return this.transition(null, { now, windowId: null });
+
     const site = classifyTabUrl(tab?.url);
     await this.transition(site, { now, windowId: focused, tabId: tab?.id ?? null });
   }
 
   async handleFocusChanged(windowId: number): Promise<void> {
-    const now = this.d.now();
-    if (windowId === NO_WINDOW) {
-      this.focusedWindowId = null;
-      return this.transition(null, { now, windowId });
-    }
-    this.focusedWindowId = windowId;
-    const tab = await this.d.activeTab(windowId);
-    const site = classifyTabUrl(tab?.url);
-    await this.transition(site, { now, windowId, tabId: tab?.id ?? null });
+    return this.run(async () => {
+      this.focusedWindowId = windowId === NO_WINDOW ? null : windowId;
+      await this.evaluateInner();
+    });
   }
 
   async handleActivated(tabId: number, windowId: number): Promise<void> {
-    if (this.focusedWindowId !== null && windowId !== this.focusedWindowId) return;
-    if (this.focusedWindowId === null) this.focusedWindowId = windowId;
-    const url = await this.d.tabUrl(tabId);
-    const site = classifyTabUrl(url);
-    await this.transition(site, { windowId, tabId });
+    return this.run(async () => {
+      if (this.focusedWindowId !== null && windowId !== this.focusedWindowId) return;
+      if (this.focusedWindowId === null) this.focusedWindowId = windowId;
+      await this.evaluateInner();
+    });
   }
 
-  async handleTabUpdated(tabId: number, changeInfo: { url?: string }): Promise<void> {
-    if ('url' in changeInfo && tabId === this.state?.activeTabId) {
-      const site = classifyTabUrl(changeInfo.url);
-      await this.transition(site, { tabId });
-    }
+  async handleTabUpdated(tabId: number, changeInfo: { url?: string; audible?: boolean }): Promise<void> {
+    return this.run(async () => {
+      if (tabId !== this.state?.activeTabId) return;
+      if ('url' in changeInfo) {
+        const site = classifyTabUrl(changeInfo.url);
+        await this.transition(site, { tabId });
+        return;
+      }
+      if ('audible' in changeInfo) {
+        await this.evaluateInner();
+      }
+    });
   }
 
   async handleIdleState(newState: IdleState): Promise<void> {
-    const now = this.d.now();
-    if (newState === LOCKED_IDLE_STATE) return this.transition(null, { now });
-    if (newState === 'idle' && this.settings?.pauseOnIdle) return this.transition(null, { now });
-    if (newState === 'active') return this.evaluate();
+    return this.run(async () => {
+      const now = this.d.now();
+      if (newState === LOCKED_IDLE_STATE) return this.transition(null, { now });
+      if (newState === 'idle' || newState === 'active') await this.evaluateInner();
+    });
   }
 
   async setPaused(paused: boolean): Promise<void> {
-    if (this.paused === paused) return;
-    this.paused = paused;
-    await this.d.savePaused(paused);
-    if (paused) {
-      await this.transition(null, {});
-    } else {
-      await this.evaluate();
-    }
+    return this.run(async () => {
+      if (this.paused === paused) return;
+      this.paused = paused;
+      await this.d.savePaused(paused);
+      if (paused) {
+        await this.transition(null, {});
+      } else {
+        await this.evaluateInner();
+      }
+    });
   }
 
   async setSettings(s: Settings): Promise<void> {
-    this.settings = s;
-    await this.evaluate();
+    return this.run(async () => {
+      this.settings = s;
+      await this.evaluateInner();
+    });
   }
 
   async clearTimed(): Promise<void> {
-    await this.d.clearTimed();
-    await this.transition(null, {});
+    return this.run(async () => {
+      await this.d.clearTimed();
+      await this.transition(null, {});
+    });
   }
 
   async mergePending(): Promise<IntervalDelta> {
@@ -199,12 +232,14 @@ export class TrackEngine {
   }
 
   async flushNow(): Promise<void> {
-    const now = this.d.now();
-    await this.flush(now);
-    const s = this.state;
-    if (s?.site) {
-      this.state = { ...s, startedAt: now };
-      await this.d.saveSession(this.state);
-    }
+    return this.run(async () => {
+      const now = this.d.now();
+      await this.flush(now);
+      const s = this.state;
+      if (s?.site) {
+        this.state = { ...s, startedAt: now };
+        await this.d.saveSession(this.state);
+      }
+    });
   }
 }
