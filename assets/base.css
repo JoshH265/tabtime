@@ -94,6 +94,10 @@ label {
   color: var(--text-dim);
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .card {
   background: var(--bg-elev);
   border: 1px solid var(--border);

@@ -12,6 +12,8 @@ import {
   Legend,
 } from 'chart.js';
 import { fmtDuration, type Period } from '../../utils/time';
+import { createSettingsForm, loadSettings, saveAndReinit } from '../../utils/settings-form';
+import type { Settings } from '../../utils/storage';
 
 Chart.register(
   BarController,
@@ -157,6 +159,7 @@ function renderCharts(p: DataPayload) {
 }
 
 async function refresh(period: Period) {
+  currentPeriod = period;
   for (const btn of periodBar.querySelectorAll('button')) {
     btn.classList.toggle('active', btn.dataset.period === period);
   }
@@ -169,6 +172,32 @@ periodBar.addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-period]');
   if (!btn) return;
   void refresh(btn.dataset.period as Period);
+});
+
+const settingsToggle = $<HTMLButtonElement>('settingsToggle');
+const settingsSection = $<HTMLElement>('settingsSection');
+const settingsMount = $<HTMLElement>('settingsMountDash');
+let settingsForm: ReturnType<typeof createSettingsForm> | null = null;
+let settings: Settings | null = null;
+let currentPeriod: Period = 'week';
+
+settingsToggle.addEventListener('click', async () => {
+  const showing = settingsSection.hidden;
+  settingsSection.hidden = !showing;
+  settingsToggle.textContent = showing ? 'Hide settings' : 'Settings';
+  settingsToggle.classList.toggle('active', showing);
+
+  if (showing && !settingsForm) {
+    settings = await loadSettings();
+    settingsForm = createSettingsForm(
+      settingsMount,
+      settings,
+      async (patch, current) => {
+        settings = await saveAndReinit(patch, current);
+      },
+      { onDataChanged: () => void refresh(currentPeriod) },
+    );
+  }
 });
 
 document.addEventListener('DOMContentLoaded', () => void refresh('week'));

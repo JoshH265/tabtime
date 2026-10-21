@@ -9,16 +9,25 @@
     <div class="page">
       <header>
         <h1>Tabtime</h1>
-        <div class="view-toolbar" id="periodBar">
-          <button data-period="day">Day</button>
-          <button data-period="week" class="active">Week</button>
-          <button data-period="month">Month</button>
+        <div style="display: flex; gap: 10px; align-items: center">
+          <button id="settingsToggle" class="primary">Settings</button>
+          <div class="view-toolbar" id="periodBar">
+            <button data-period="day">Day</button>
+            <button data-period="week" class="active">Week</button>
+            <button data-period="month">Month</button>
+          </div>
         </div>
       </header>
 
       <p class="range-label" id="rangeLabel"></p>
 
-      <div class="charts">
+      <section id="settingsSection" class="block" hidden>
+        <h2 style="font-size: 15px; margin-bottom: 10px">Settings</h2>
+        <div id="settingsMountDash"></div>
+        <p class="muted" style="margin-top: 10px">Changes save automatically.</p>
+      </section>
+
+      <div class="charts" id="chartsWrap">
         <div class="card chart-box" id="lineWrap">
           <h2 style="font-size: 13px; color: var(--text-dim); margin-bottom: 6px">Daily total time</h2>
           <div style="height: 220px"><canvas id="lineChart"></canvas></div>

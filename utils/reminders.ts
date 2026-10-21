@@ -1,14 +1,10 @@
 import type { DayKey } from './time';
-import type { ReminderRule } from './storage';
+import type { NotifiedState, ReminderRule } from './storage';
 
 export interface Breach {
   site: string;
   totalMs: number;
   budgetMs: number;
-}
-
-export interface NotifiedState {
-  [site: string]: DayKey;
 }
 
 export function overdueReminders(
