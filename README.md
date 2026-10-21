@@ -8,9 +8,11 @@ Only the active, focused tab is timed — background tabs are ignored, and the c
 
 - Per-site time tracking by day, week, and month
 - Toolbar popup: today's total, top sites with bars, live "tracking now" indicator, pause/resume
-- Full dashboard tab with day/week/month charts (Chart.js)
+- The popup always says **why** it is or is not counting, and the toolbar badge greys out for a site that is on screen but excluded from tracking
+- Full dashboard tab with day/week/month charts (Chart.js), refreshing every 30 seconds while it is open
 - Options for tracking mode, idle behaviour, export/import, and clearing data
-- Badge on the toolbar shows the current site; heartbeats every 30s so a suspended service worker loses at most one interval
+- Reminders that warn you when a budget is set on a site that is not being recorded
+- Heartbeats every 30s so a suspended service worker loses at most one interval
 - Correct handling of midnight boundaries and tab/window focus changes
 - Media-aware idle: a tab that is playing audio keeps counting even if you never touch the mouse
 
@@ -45,6 +47,32 @@ npm run build
 
 Then **Load unpacked** → select `.output/chrome-mv3`. This build is fully self-contained — no dev server needed, and Chrome keeps it loaded across restarts. Only load one build at a time to avoid double-counting.
 
+To drop the dev build and keep only the finished one: open `chrome://extensions`, remove **Tabtime (dev)**, then **Load unpacked** → `.output/chrome-mv3`. Chrome keeps a separate set of tracking data per extension ID, so the finished extension starts with an empty history — export your data from the old one first if you want to keep it.
+
+## Sharing with someone else
+
+```bash
+npm run zip     # → .output/tabtime-0.2.0-chrome.zip
+```
+
+Send them the zip. They unzip it, open `chrome://extensions`, turn on **Developer mode**, and press **Load unpacked** picking the folder they unzipped to. Two things worth knowing:
+
+- Chrome shows a warning that the extension is "not from the Chrome Web Store", and it will keep showing that on every start. That is normal for a manually installed extension.
+- Manually installed extensions do not update themselves. When you ship a new version they need to unzip the new zip and point Chrome at the new folder.
+
+## What the popup is telling you
+
+The status line in the popup is the extension's honest answer to "am I counting right now?":
+
+| Status              | What it means                                                            |
+| ------------------- | ------------------------------------------------------------------------ |
+| **Tracking**        | The named site is on screen and its time is being recorded.              |
+| **Not counting**    | The site is on screen but excluded by your tracking mode, so no time is recorded for it. |
+| **Paused**          | You paused it, the screen is locked, or there has been no input — the reason is spelled out. |
+| **Idle**            | No Chrome window is focused, or the focused tab is not a site that can be tracked. |
+
+The toolbar badge follows the same rule: blue when the site is being counted, grey when it is not.
+
 ## Idle and media behaviour
 
 The clock only moves while the focused tab is on screen and the machine is not locked.
@@ -60,7 +88,9 @@ Two caveats:
 
 ## Configuration
 
-The extension ships with **whitelist** mode, so nothing is tracked until you add sites. To track everything by default instead, change `DEFAULT_MODE` in `utils/storage.ts` from `'whitelist'` to `'all'`, then rebuild. Site lists are managed in the options page, which is also available inline on the dashboard.
+The extension ships with **whitelist** mode, so nothing is tracked until you add sites. The popup says so and links straight to the options page when the list is empty. To track everything by default instead, change `DEFAULT_MODE` in `utils/storage.ts` from `'whitelist'` to `'all'`, then rebuild. Site lists are managed in the options page, which is also available inline on the dashboard.
+
+Reminders only fire for sites whose time is actually being recorded. If you set a budget on a site that your current mode excludes, the options page says so rather than letting it sit there silently.
 
 ## Scripts
 
@@ -68,11 +98,11 @@ The extension ships with **whitelist** mode, so nothing is tracked until you add
 | -------------------- | ----------------------------------------- |
 | `npm run dev`        | Dev server with hot reload                |
 | `npm run build`      | Production build → `.output/chrome-mv3`   |
-| `npm run zip`        | Production build + Web Store zip          |
+| `npm run zip`        | Production build + shareable zip          |
 | `npm run compile`    | Type check (`tsc --noEmit`)               |
 | `npm test`           | Run unit tests (Vitest)                   |
 | `npm run icons`      | Regenerate icons (`public/icon/`)         |
 
 ## Licence
 
-Not yet chosen.
+MIT — see [LICENSE](LICENSE).
